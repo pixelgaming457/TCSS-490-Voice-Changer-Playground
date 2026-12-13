@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice Changer Playground</title>
+<meta name="claude:search" content="A voice changer you play with in the browser. Record your voice or load an audio clip, then play it back through effects like chipmunk, deep villain, robot, phone call, cathedral, echo, slow motion, alien and underwater, forwards or backwards. Keep your favourite takes and save what you hear as a file. Bright yellow and black, with a big record button and a waveform; like a soundboard or a funny voice app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#1b1708);--ink:light-dark(#141210,#fff4cc);--card:light-dark(#fffaf0,#262010);--line:light-dark(#141210,#5c4f20);--muted:light-dark(#4d4536,#d6c78f);--pink:#ff3d7f;--pink-ink:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--pink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+header h1{font-size:clamp(34px,6vw,56px);letter-spacing:-.02em}
+header p{margin:6px 0 0;max-width:58ch;color:var(--muted)}
+</style>
+<header class="band" style="padding-bottom:0">
+  <div class="wrap">
+    <div>
+      <h1>Voice Changer Playground</h1>
+      <p>Record yourself, then hear it back as a chipmunk, a villain, a robot or a ghost in a cathedral. Forwards or backwards.</p>
+    </div>
+  </div>
+</header>
+
+<style>
+#stage .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:center}
+@media(max-width:640px){#stage .wrap{grid-template-columns:minmax(0,1fr);justify-items:center}}
+#rec{width:clamp(120px,16vw,168px);aspect-ratio:1;border-radius:50%;border:6px solid var(--ink);background:var(--pink);color:var(--pink-ink);font-weight:800;font-size:20px;display:grid;place-items:center;box-shadow:0 8px 0 var(--ink);transition:transform .08s}
+#rec:active{transform:translateY(4px);box-shadow:0 4px 0 var(--ink)}
+#rec.on{background:var(--ink);color:var(--bg);animation:pulse 1s infinite alternate}
+@keyframes pulse{to{box-shadow:0 8px 0 var(--ink),0 0 0 14px rgba(255,61,127,.35)}}
+#rec small{display:block;font-weight:600;font-size:14px;opacity:.9}
+#wavebox{background:var(--card);border:3px solid var(--line);border-radius:18px;padding:14px 16px 10px;width:100%}
+#wave{display:block;width:100%;height:clamp(110px,16vw,170px)}
+#clipline{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;color:var(--muted);font-size:15px;margin-top:6px}
+#clipname{color:var(--ink);font-weight:600}
+#src{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px;font-size:15px}
+#src button,#src label{background:none;border:0;padding:6px 0;text-decoration:underline;text-underline-offset:3px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
+#src input{position:absolute;opacity:0;width:1px;height:1px}
+#note{margin:10px 0 0;font-size:15px}
+#note.warn{color:light-dark(#9c0f3f,#ff8fb3);font-weight:600}
+</style>
+<section id="stage" class="band">
+  <div class="wrap">
+    <button type="button" id="rec" aria-label="Record"><span>Record<small id="rectime">up to 60 s</small></span></button>
+    <div>
+      <div id="wavebox">
+        <canvas id="wave" aria-label="Waveform of the current clip"></canvas>
+        <div id="clipline"><span id="clipname">No clip yet</span><span id="cliplen"></span></div>
+      </div>
+      <div id="src">
+        <label for="file">Upload an audio file<input type="file" id="file" accept="audio/*"></label>
+        <button type="button" id="sample">Try a sample sound</button>
+      </div>
+      <p id="note" aria-live="polite">Press Record and say something silly. Your browser will ask to use the microphone.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+#fx button{min-height:84px;text-align:left;padding:12px 14px;border-radius:14px;border:3px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:2px}
+#fx button b{font-size:19px;font-weight:800}
+#fx button span{font-size:14px;color:var(--muted)}
+#fx button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#fx button[aria-pressed=true] span{color:inherit;opacity:.8}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.bar button{min-height:48px;padding:10px 20px;border-radius:999px;border:3px solid var(--ink);background:transparent;font-weight:600}
+.bar button.big{background:var(--pink);color:var(--pink-ink);border-color:var(--ink);font-size:18px;font-weight:800;padding-inline:28px}
+.bar button:disabled{opacity:.4;cursor:default}
+.bar label{display:flex;align-items:center;gap:10px;min-height:48px;cursor:pointer;font-weight:600}
+.bar input{width:22px;height:22px;accent-color:var(--pink);margin:0}
+#savenote{color:var(--muted);font-size:14px;margin:10px 0 0}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <div id="fx" role="group" aria-label="Effect"></div>
+    <div class="bar">
+      <button type="button" class="big" id="play" disabled>Play</button>
+      <label><input type="checkbox" id="rev">Backwards</label>
+      <button type="button" id="keep" disabled>Keep this one</button>
+      <button type="button" id="save" disabled>Save as a file</button>
+    </div>
+    <p id="savenote">Play a clip, then <b>Save as a file</b> saves exactly what you just heard. Shortcuts: <b>Space</b> plays, <b>R</b> records.</p>
+  </div>
+</section>
+
+<style>
+#kept{background:var(--card);border-top:3px solid var(--line)}
+#kept h2{font-size:clamp(26px,3.4vw,36px);margin-bottom:6px}
+#kept .sub{color:var(--muted);margin:0 0 16px}
+#list{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 12px;border:2px solid var(--line);border-radius:14px}
+.item input{border:0;border-bottom:2px dashed var(--muted);background:transparent;font-size:16px;font-weight:600;padding:6px 2px;width:100%}
+.item small{display:block;color:var(--muted);font-size:14px;margin-top:2px}
+.item button{min-height:44px;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);background:transparent;font-weight:600}
+.item button.del.sure{background:var(--pink);color:var(--pink-ink)}
+@media(max-width:520px){.item{grid-template-columns:minmax(0,1fr) auto}.item>div{grid-column:1/-1}}
+.empty{color:var(--muted)}
+</style>
+<section id="kept" class="band">
+  <div class="wrap">
+    <h2>Kept takes</h2>
+    <p class="sub">Your favourites, saved in this browser. Rename them, load one to play it with any effect.</p>
+    <div id="list"></div>
+  </div>
+</section>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FX = [
+  ["normal","Normal","Just you"],
+  ["chipmunk","Chipmunk","High and fast"],
+  ["villain","Villain","Deep and slow"],
+  ["robot","Robot","Metallic buzz"],
+  ["phone","Phone call","Tinny and crackly"],
+  ["cathedral","Cathedral","Huge echoing hall"],
+  ["echo","Echo","Hello, hello, hello"],
+  ["slowmo","Slow motion","Half speed"],
+  ["alien","Alien","Wobbly warble"],
+  ["underwater","Underwater","Muffled bubbles"]
+];
+let fx = "normal", clip = null, ctx = null, playing = null, lastFile = null, keptN = 0;
+
+// ---------- audio basics ----------
+function audio() {
+  ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state !== "running") ctx.resume();
+  return ctx;
+}
+["pointerup","touchend","keydown"].forEach(t => document.addEventListener(t, () => { if (ctx && ctx.state !== "running") ctx.resume(); }, {passive:true}));
+function setNote(t, warn) { const n = $("#note"); n.textContent = t; n.className = warn ? "warn" : ""; }
+const fmt = s => s < 60 ? s.toFixed(1) + " s" : Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+
+// A clip is mono samples plus a sample rate, so it can be saved and rebuilt anywhere.
+function toClip(buffer, name) {
+  const n = buffer.length, data = new Float32Array(n);
+  for (let c = 0; c < buffer.numberOfChannels; c++) { const ch = buffer.getChannelData(c); for (let i = 0; i < n; i++) data[i] += ch[i] / buffer.numberOfChannels; }
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(data[i]));
+  if (peak > 0.02 && peak < 0.7) { const g = 0.85 / peak; for (let i = 0; i < n; i++) data[i] *= g; } // even out quiet recordings
+  return {name, sr: buffer.sampleRate, data};
+}
+function loadClip(c, msg) {
+  stop(); clip = c; clip.peaks = null;
+  $("#clipname").textContent = c.name; $("#cliplen").textContent = fmt(c.data.length / c.sr);
+  ["#play","#keep"].forEach(s => $(s).disabled = false); $("#save").disabled = true; lastFile = null;
+  drawWave(0); if (msg) setNote(msg);
+}
+function bufferFor(c, reverse) {
+  const ac = audio(), b = ac.createBuffer(1, c.data.length, c.sr), d = b.getChannelData(0);
+  if (reverse) { for (let i = 0, n = c.data.length; i < n; i++) d[i] = c.data[n - 1 - i]; } else d.set(c.data);
+  return b;
+}
+
+// ---------- effects ----------
+let irCache = null;
+function impulse(ac, secs) {
+  if (irCache && irCache.sampleRate === ac.sampleRate) return irCache;
+  const len = Math.floor(ac.sampleRate * secs), ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+  return irCache = ir;
+}
+function lfo(ac, freq, depth, target, extras) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = freq; g.gain.value = depth; o.connect(g); g.connect(target); extras.push(o); }
+// Builds the effect chain from src to out. Returns the speed and how long the sound rings on after the clip ends.
+function build(ac, kind, src, out, extras) {
+  const f = (type, freq, q) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = freq; if (q) b.Q.value = q; return b; };
+  switch (kind) {
+    case "chipmunk": src.playbackRate.value = 1.7; src.connect(out); return {rate:1.7, tail:0.1};
+    case "villain": { src.playbackRate.value = 0.68; const ls = f("lowshelf", 220); ls.gain.value = 7; src.connect(ls); ls.connect(out); return {rate:0.68, tail:0.1}; }
+    case "slowmo": src.playbackRate.value = 0.5; src.connect(out); return {rate:0.5, tail:0.1};
+    case "robot": { const rm = ac.createGain(); rm.gain.value = 0; lfo(ac, 55, 1, rm.gain, extras); const g = ac.createGain(); g.gain.value = 1.6; src.connect(rm); rm.connect(g); g.connect(out); return {rate:1, tail:0.1}; }
+    case "phone": {
+      const hp = f("highpass", 450), lp = f("lowpass", 2800), ws = ac.createWaveShaper(), curve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; curve[i] = Math.tanh(x * 4); }
+      ws.curve = curve; const g = ac.createGain(); g.gain.value = 0.6;
+      src.connect(hp); hp.connect(lp); lp.connect(ws); ws.connect(g); g.connect(out); return {rate:1, tail:0.1};
+    }
+    case "cathedral": {
+      const conv = ac.createConvolver(), dry = ac.createGain(), wet = ac.createGain(); conv.buffer = impulse(ac, 3.6);
+      dry.gain.value = 0.45; wet.gain.value = 0.9; src.connect(dry); dry.connect(out); src.connect(conv); conv.connect(wet); wet.connect(out); return {rate:1, tail:3.6};
+    }
+    case "echo": {
+      const d = ac.createDelay(2), fb = ac.createGain(), wet = ac.createGain(); d.delayTime.value = 0.3; fb.gain.value = 0.45; wet.gain.value = 0.65;
+      src.connect(out); src.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(out); return {rate:1, tail:2.6};
+    }
+    case "alien": src.playbackRate.value = 1.12; lfo(ac, 8, 380, src.detune, extras); src.connect(out); return {rate:1.12, tail:0.1};
+    case "underwater": {
+      const lp = f("lowpass", 520, 4); lfo(ac, 0.9, 260, lp.frequency, extras); lfo(ac, 3, 45, src.detune, extras);
+      src.connect(lp); lp.connect(out); return {rate:1, tail:0.3};
+    }
+    default: src.connect(out); return {rate:1, tail:0.05};
+  }
+}
+
+// ---------- play, and capture what's heard ----------
+const MIME = (() => { if (!window.MediaRecorder) return null;
+  for (const [m, ext] of [["audio/webm;codecs=opus","webm"],["audio/webm","webm"],["audio/mp4","m4a"]]) if (MediaRecorder.isTypeSupported(m)) return {m, ext};
+  return null; })();
+function stop() {
+  if (!playing) return;
+  const p = playing; playing = null;
+  try { p.src.stop(); } catch (e) {} p.extras.forEach(o => { try { o.stop(); } catch (e) {} });
+  try { p.out.disconnect(); } catch (e) {}
+  if (p.rec && p.rec.state !== "inactive") { p.cancel = true; p.rec.stop(); }
+  clearTimeout(p.timer); $("#play").textContent = "Play"; drawWave(0);
+}
+function play() {
+  if (!clip) return;
+  if (playing) { stop(); return; }
+  const ac = audio(), rev = $("#rev").checked, src = ac.createBufferSource(), out = ac.createGain(), extras = [];
+  src.buffer = bufferFor(clip, rev); out.gain.value = 0.9;
+  const {rate, tail} = build(ac, fx, src, out, extras);
+  out.connect(ac.destination);
+  const dur = clip.data.length / clip.sr / rate, p = {src, out, extras, start: ac.currentTime, dur, rev};
+  if (MIME && ac.createMediaStreamDestination) {
+    try {
+      const dest = ac.createMediaStreamDestination(); out.connect(dest);
+      const rec = new MediaRecorder(dest.stream, {mimeType: MIME.m}), chunks = [];
+      rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+      rec.onstop = () => { if (p.cancel || !chunks.length) return;
+        const name = (clip.name + " " + FX.find(x => x[0] === fx)[1] + (rev ? " backwards" : "")).replace(/[^\w -]+/g, "").trim().replace(/\s+/g, "-").toLowerCase();
+        lastFile = {blob: new Blob(chunks, {type: MIME.m}), name: name + "." + MIME.ext}; $("#save").disabled = false; };
+      rec.start(); p.rec = rec;
+    } catch (e) { p.rec = null; }
+  }
+  const t0 = ac.currentTime + 0.05;
+  src.start(t0); extras.forEach(o => o.start(t0)); p.start = t0;
+  playing = p; $("#play").textContent = "Stop"; $("#save").disabled = true; lastFile = null;
+  p.timer = setTimeout(() => { if (playing === p) { if (p.rec && p.rec.state !== "inactive") p.rec.stop(); playing = null; extras.forEach(o => { try { o.stop(); } catch (e) {} }); $("#play").textContent = "Play"; drawWave(0); } }, (dur + tail + 0.1) * 1000);
+  requestAnimationFrame(tick);
+}
+function tick() { if (!playing) return; const t = (ctx.currentTime - playing.start) / playing.dur; drawWave(Math.min(1, Math.max(0, t)), playing.rev); requestAnimationFrame(tick); }
+
+// ---------- waveform ----------
+const cv = $("#wave");
+function drawWave(prog, rev, live) {
+  const r = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  if (cv.width !== Math.round(w * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  const g = cv.getContext("2d"), cs = getComputedStyle(document.body), ink = cs.color, pink = cs.getPropertyValue("--pink").trim() || "#ff3d7f";
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const bars = Math.max(20, Math.floor(w / 5)), bw = w / bars;
+  let peaks = live;
+  if (!peaks && clip) {
+    if (!clip.peaks || clip.peaks.length !== bars) { const d = clip.data, step = d.length / bars; clip.peaks = Array.from({length: bars}, (_, i) => { let m = 0; for (let j = Math.floor(i * step), e = Math.floor((i + 1) * step); j < e; j++) m = Math.max(m, Math.abs(d[j])); return m; }); }
+    peaks = rev ? clip.peaks.slice().reverse() : clip.peaks;
+  }
+  if (!peaks) { g.globalAlpha = 0.25; g.fillStyle = ink; g.fillRect(0, h / 2 - 1, w, 2); g.globalAlpha = 1; return; }
+  peaks.forEach((p, i) => { const bh = Math.max(3, Math.min(1, p) * (h - 8));
+    g.fillStyle = live ? pink : (i / bars < prog ? pink : ink); g.globalAlpha = live || i / bars < prog ? 1 : 0.75;
+    g.beginPath(); g.roundRect ? g.roundRect(i * bw + 1, (h - bh) / 2, Math.max(1.5, bw - 2), bh, 2) : g.rect(i * bw + 1, (h - bh) / 2, Math.max(1.5, bw - 2), bh); g.fill(); });
+  g.globalAlpha = 1;
+}
+new ResizeObserver(() => drawWave(0)).observe(cv);
+
+// ---------- recording ----------
+let micRec = null;
+async function record() {
+  if (micRec) { micRec.stop(); return; }
+  stop();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { setNote("This browser can't record here. Upload an audio file instead.", true); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+  catch (e) {
+    setNote(e && e.name === "NotFoundError" ? "No microphone found. Plug one in, or upload an audio file instead."
+      : "The microphone is blocked here. Open the live site in your browser and allow the microphone, or upload an audio file instead.", true);
+    return;
+  }
+  const ac = audio(), an = ac.createAnalyser(), live = [], chunks = []; an.fftSize = 1024;
+  const mic = ac.createMediaStreamSource(stream); mic.connect(an);
+  const rec = new MediaRecorder(stream); micRec = rec;
+  const started = performance.now(), buf = new Float32Array(an.fftSize);
+  $("#rec").classList.add("on"); $("#rec").firstChild.firstChild.textContent = "Stop"; setNote("Recording… press Stop when you're done.");
+  const limit = setTimeout(() => rec.state !== "inactive" && rec.stop(), 60000);
+  (function meter() {
+    if (micRec !== rec) return;
+    an.getFloatTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v));
+    live.push(Math.min(1, m * 1.6)); const bars = Math.max(20, Math.floor(cv.clientWidth / 5));
+    drawWave(0, false, live.slice(-bars)); $("#rectime").textContent = fmt((performance.now() - started) / 1000);
+    requestAnimationFrame(meter);
+  })();
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    clearTimeout(limit); micRec = null; stream.getTracks().forEach(t => t.stop()); mic.disconnect();
+    $("#rec").classList.remove("on"); $("#rec").firstChild.firstChild.textContent = "Record"; $("#rectime").textContent = "up to 60 s";
+    try { const b = await ac.decodeAudioData(await new Blob(chunks, {type: rec.mimeType}).arrayBuffer());
+      loadClip(toClip(b, "Take " + (++keptN)), "Got it! Pick an effect and press Play."); play(); }
+    catch (e) { setNote("That recording couldn't be read. Try recording again.", true); drawWave(0); }
+  };
+  rec.start();
+}
+
+$("#file").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const b = await audio().decodeAudioData(await f.arrayBuffer());
+    if (b.duration > 120) { setNote("That file is over 2 minutes. Pick a shorter clip.", true); return; }
+    loadClip(toClip(b, f.name.replace(/\.[^.]+$/, "")), "Loaded. Pick an effect and press Play.");
+  } catch (err) { setNote("That file isn't audio this browser can read. Try an MP3, M4A, WAV or WebM.", true); }
+});
+
+// A short made-up tune, so the effects can be tried without a microphone.
+$("#sample").addEventListener("click", async () => {
+  const sr = 44100, oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, sr * 2.4, sr);
+  [[0,523.25],[0.22,659.25],[0.44,783.99],[0.66,1046.5],[1.0,783.99],[1.2,880],[1.4,659.25],[1.75,523.25]].forEach(([t, fq]) => {
+    const o = oc.createOscillator(), g = oc.createGain(); o.type = "triangle"; o.frequency.value = fq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    o.connect(g); g.connect(oc.destination); o.start(t); o.stop(t + 0.5);
+  });
+  const b = await oc.startRendering(); loadClip(toClip(b, "Sample tune"), "Sample tune loaded. Try it as a robot, or backwards."); play();
+});
+
+// ---------- effect picker, transport ----------
+$("#fx").innerHTML = FX.map(([id, n, d]) => `<button type="button" data-fx="${id}" aria-pressed="${id === fx}"><b>${n}</b><span>${d}</span></button>`).join("");
+$("#fx").addEventListener("click", e => { const b = e.target.closest("[data-fx]"); if (!b) return;
+  fx = b.dataset.fx; document.querySelectorAll("[data-fx]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  if (clip) { stop(); play(); } });
+$("#rev").addEventListener("change", () => { drawWave(0, $("#rev").checked); if (clip) { stop(); play(); } });
+$("#play").addEventListener("click", play);
+$("#rec").addEventListener("click", record);
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input")) return;
+  if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); play(); }
+  else if (e.key === "r" || e.key === "R") record();
+});
+
+let dl;  // the platform's save helper inside Claude; on a normal website, a plain download link
+$("#save").addEventListener("click", async () => {
+  if (!lastFile) return;
+  try {
+    if (dl === undefined) dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+    if (dl) { await dl.save({filename: lastFile.name, data: lastFile.blob}); setNote("Saved " + lastFile.name + "."); return; }
+  } catch (err) { if (err && err.code === "declined") return; if (err && err.code === "rate_limited") { setNote("One save at a time. Try again in a moment.", true); return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(lastFile.blob); a.download = lastFile.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setNote("Saved " + lastFile.name + " to your downloads.");
+});
+
+// ---------- kept takes (IndexedDB, this browser only) ----------
+let db = null;
+function openDb() { return new Promise(res => { try { const r = indexedDB.open("voice-playground", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("takes", {keyPath: "id"});
+  r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }); }
+const tx = (mode, fn) => new Promise((res, rej) => { const t = db.transaction("takes", mode), s = t.objectStore("takes"), r = fn(s); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); });
+let confirmDel = null;
+async function renderList() {
+  const box = $("#list");
+  if (!db) { box.innerHTML = `<p class="empty">This browser isn't letting the page save takes, so <b>Keep</b> is off. Use <b>Save as a file</b> instead.</p>`; $("#keep").disabled = true; return; }
+  const all = (await tx("readonly", s => s.getAll())).sort((a, b) => b.created - a.created);
+  keptN = Math.max(keptN, all.length);
+  box.innerHTML = all.length ? all.map(t => `<div class="item" data-id="${esc(t.id)}">
+      <div><input aria-label="Name" value="${esc(t.name)}" maxlength="60"><small>${esc(FX.find(x => x[0] === t.fx)?.[1] || "Normal")}${t.rev ? ", backwards" : ""} · ${fmt(t.data.length / t.sr)}</small></div>
+      <button type="button" class="load">Load</button>
+      <button type="button" class="del${confirmDel === t.id ? " sure" : ""}">${confirmDel === t.id ? "Sure?" : "Delete"}</button></div>`).join("")
+    : `<p class="empty">Nothing kept yet. When a take makes you laugh, press <b>Keep this one</b>.</p>`;
+}
+$("#keep").addEventListener("click", async () => {
+  if (!clip || !db) return;
+  const name = clip.name + (fx !== "normal" ? " as " + FX.find(x => x[0] === fx)[1].toLowerCase() : "") + ($("#rev").checked ? ", backwards" : "");
+  try { await tx("readwrite", s => s.put({id: String(Date.now()), name, fx, rev: $("#rev").checked, sr: clip.sr, data: clip.data, created: Date.now()}));
+    setNote("Kept! It's in your list below."); renderList(); }
+  catch (e) { setNote("Couldn't keep that one. The browser may be out of space.", true); }
+});
+$("#list").addEventListener("click", async e => {
+  const row = e.target.closest(".item"); if (!row || !db) return; const id = row.dataset.id;
+  if (e.target.closest(".load")) {
+    const t = await tx("readonly", s => s.get(id)); if (!t) return;
+    fx = t.fx; document.querySelectorAll("[data-fx]").forEach(x => x.setAttribute("aria-pressed", x.dataset.fx === fx)); $("#rev").checked = t.rev;
+    loadClip({name: t.name, sr: t.sr, data: t.data}, "Loaded “" + t.name + "”."); play(); window.scrollTo({top: 0, behavior: "smooth"});
+  } else if (e.target.closest(".del")) {
+    if (confirmDel !== id) { confirmDel = id; renderList(); setTimeout(() => { if (confirmDel === id) { confirmDel = null; renderList(); } }, 4000); return; }
+    confirmDel = null; await tx("readwrite", s => s.delete(id)); renderList(); setNote("Deleted.");
+  }
+});
+$("#list").addEventListener("change", async e => {
+  const row = e.target.closest(".item"); if (!row || !db || !e.target.matches("input")) return;
+  const t = await tx("readonly", s => s.get(row.dataset.id)); if (!t) return;
+  t.name = e.target.value.trim() || t.name; await tx("readwrite", s => s.put(t));
+});
+
+if (!window.isSecureContext && location.protocol !== "file:") setNote("Recording needs a secure (https) page. Upload an audio file instead.", true);
+openDb().then(d => { db = d; renderList(); });
+drawWave(0);
+}
+</script>
+</body>
+</html>
