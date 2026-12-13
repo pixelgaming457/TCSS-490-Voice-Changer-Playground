@@ -2,7 +2,7 @@
 
 Record yourself, then hear it back through silly effects, forwards or backwards. Keep your favourite takes, or save what you just heard as a file.
 
-**Live site:** *(add your GitHub Pages link here)*
+**Live site:** *https://pixelgaming457.github.io/TCSS-490-Voice-Changer-Playground/*
 
 ## Effects
 
